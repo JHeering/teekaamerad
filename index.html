@@ -92,6 +92,14 @@ dialog::backdrop{background:#000c}
     <div class="vbot">
       <button id="prev" aria-label="Eelmine pilt">◀</button>
       <button id="play">▶ Esita</button>
+      <select id="speed" aria-label="Mitu sekundit ühte pilti näidata">
+        <option value="0.25">0,25 s pildi kohta</option>
+        <option value="0.5" selected>0,5 s pildi kohta</option>
+        <option value="1">1 s pildi kohta</option>
+        <option value="2">2 s pildi kohta</option>
+        <option value="3">3 s pildi kohta</option>
+        <option value="5">5 s pildi kohta</option>
+      </select>
       <button id="next" aria-label="Järgmine pilt">▶</button>
       <input type="range" id="slider" min="0" max="0" value="0" aria-label="Aeg">
       <button id="golive">Live</button>
@@ -127,8 +135,8 @@ const cams = CAMS.map(c => ({...c, latest:null}));
 const byId = id => cams.find(c => c.id === id);
 let view = null, timer = null, dir = 1;
 
-function save(){ try{ localStorage.setItem('ko', JSON.stringify({d:$('dist').value, s:$('size').value})); }catch(e){} }
-try{ const o = JSON.parse(localStorage.getItem('ko')||'{}'); if(o.d) $('dist').value=o.d; if(o.s) $('size').value=o.s; }catch(e){}
+function save(){ try{ localStorage.setItem('ko', JSON.stringify({d:$('dist').value, s:$('size').value, p:$('speed').value})); }catch(e){} }
+try{ const o = JSON.parse(localStorage.getItem('ko')||'{}'); if(o.d) $('dist').value=o.d; if(o.s) $('size').value=o.s; if(o.p) $('speed').value=o.p; }catch(e){}
 function marks(){ try{ return JSON.parse(localStorage.getItem('ko_marks')||'[]'); }catch(e){ return []; } }
 
 async function load(){
@@ -171,6 +179,7 @@ function openCam(id, keep, at){
   const follow = at ? false : (!keep || (view && view.follow));
   let idx = keep && view && !view.follow ? view.i : files.length - 1;
   if(at){ idx = files.findIndex(t => t >= at); if(idx < 0) idx = files.length - 1; files[idx] = at; }
+  if(!keep) $('vimg').removeAttribute('src');
   view = {id: c.id, name: c.name, files, i: idx, follow, skips: 0};
   $('vname').textContent = `${c.name} · ${c.km} km Mõtskülast`;
   const days = [...new Set(files.map(t => t.slice(0,8)))];
@@ -186,25 +195,30 @@ function show(i, alt){
   view.i = i; view.follow = i === view.files.length - 1;
   view.alt = alt || 0;
   const t = alt ? addMin(view.files[i], alt) : view.files[i];
-  view.cur = t;
-  $('vimg').src = IMG(view.id, t);
-  $('vtime').textContent = fmt(t) + (view.follow ? ' · live' : '');
+  view.cur = t; view.ready = false;
+  $('vtime').textContent = fmt(t) + (view.follow ? ' · live' : '') + ' · laen…';
   $('slider').value = i;
   $('vday').value = t.slice(0,8);
   $('golive').classList.toggle('on', view.follow);
-  const n = view.files[i+1]; if(n && !alt) new Image().src = IMG(view.id, n);
+  // Load off-screen; the old frame stays visible until the new one is ready.
+  const v = view, im = new Image();
+  im.onload = () => { if(view !== v || v.cur !== t) return; $('vimg').src = im.src; v.skips = 0; v.ready = true;
+    $('vtime').textContent = fmt(t) + (v.follow ? ' · live' : '');
+    const n = v.files[v.i+1]; if(n) new Image().src = IMG(v.id, n); };
+  im.onerror = () => { if(view !== v || v.cur !== t) return; missing(); };
+  im.src = IMG(view.id, t);
 }
 // Missing frame: try +1 and -1 minute, then step on in the same direction.
-$('vimg').addEventListener('error', () => {
-  if(!view) return;
+function missing(){
   if(view.alt === 0) return show(view.i, 1);
   if(view.alt === 1) return show(view.i, -1);
   const n = view.i + dir;
-  if(n < 0 || n >= view.files.length || ++view.skips > 40){ $('vtime').textContent = fmt(view.files[view.i]) + ' · pilt puudub'; return; }
+  if(n < 0 || n >= view.files.length || ++view.skips > 40){ $('vtime').textContent = fmt(view.files[view.i]) + ' · pilt puudub'; view.ready = true; return; }
   show(n);
-});
-$('vimg').addEventListener('load', () => { if(view) view.skips = 0; });
+}
 
+function run(){ clearInterval(timer); timer = setInterval(() => { if(!view.ready) return; if(view.i >= view.files.length - 1) return stop(); show(view.i + 1); }, +$('speed').value * 1000); }
+$('speed').addEventListener('change', () => { save(); if(timer) run(); });
 function stop(){ clearInterval(timer); timer = null; $('play').textContent = '▶ Esita'; }
 function toast(s){ const t=$('toast'); t.textContent=s; t.style.display='block'; setTimeout(()=>t.style.display='none', 2500); }
 function step(d){ stop(); dir = d; view.skips = 0; show(view.i + d); }
@@ -243,7 +257,7 @@ $('play').addEventListener('click', () => {
   dir = 1;
   if(view.follow) show(Math.max(0, view.files.length - 49));
   $('play').textContent = '❚❚ Paus';
-  timer = setInterval(() => { if(view.i >= view.files.length - 1) return stop(); show(view.i + 1); }, 500);
+  run();
 });
 $('mark').addEventListener('click', () => {
   const m = marks(); m.unshift({id: view.id, t: view.cur, note: $('note').value.trim()});
