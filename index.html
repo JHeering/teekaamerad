@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Koeraotsing – teekaamerad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#25172c;--line:#3a2844;--ink:#fff;--mute:#b9a9c9;--acc:#ff8fa3;--dusk:#8f7aa8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px 20px 12px;max-width:1600px;margin:auto}
+h1{font:300 clamp(30px,4vw,48px)/1.05 "Inter Tight",sans-serif;margin:0}
+h1 b{font-weight:600;color:var(--acc)}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px}
+button{cursor:pointer}button:hover{border-color:var(--dusk)}
+button.on{background:var(--acc);color:#1a0f1f;border-color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#status{font-size:14px;color:var(--mute)}
+#status.err{color:var(--acc)}
+main{max-width:1600px;margin:auto;padding:0 20px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--w,340px)),1fr));gap:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;padding:0;text-align:left;min-height:0;display:block;width:100%}
+.tile img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+.tile .meta{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;font-size:14px}
+.tile .nm{font-weight:600;font-size:16px}
+.tile .km{color:var(--mute)}
+.age{color:var(--mute)}.age.old{color:var(--acc)}
+.sect{font:600 20px/1.2 "Inter Tight",sans-serif;margin:28px 0 12px}
+.empty{color:var(--mute)}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100vw;height:100vh;max-width:none;max-height:none}
+dialog::backdrop{background:#000c}
+.view{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+.vtop,.vbot{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px}
+.vtop h2{font:600 22px/1.2 "Inter Tight",sans-serif;margin:0 auto 0 0}
+.vtime{font:600 20px/1 Inter,sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
+.stage{display:grid;place-items:center;background:#000;overflow:hidden}
+.stage img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+.stage.zoom{overflow:auto;place-items:start}
+.stage.zoom img{max-width:none;max-height:none;width:200%;cursor:zoom-out}
+#slider{flex:1 1 260px;accent-color:var(--acc);min-height:44px}
+#note{width:180px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:#1a0f1f;padding:10px 16px;border-radius:10px;font-weight:600;display:none;z-index:9}
+.kgrid .tile .meta{font-size:13px;word-break:break-word}
+.miss{color:var(--mute);font-size:18px}.del{min-height:32px;padding:0 10px;font-size:13px;margin:0 12px 10px}
+.hint{color:var(--mute);font-size:13px}
+@media(prefers-reduced-motion:no-preference){.tile{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Koeraotsing · <b>teekaamerad</b></h1>
+    <p class="sub">32 Tark Tee kaamerat, sorteeritud kauguse järgi Mõtskülast. Pildid tulevad otse Tark Tee lehelt, uued iga minuti järel.</p>
+  </div>
+  <div class="bar">
+    <select id="dist" aria-label="Kaugus Mõtskülast">
+      <option value="25">kuni 25 km</option>
+      <option value="40">kuni 40 km</option>
+      <option value="999" selected>kõik kaamerad</option>
+    </select>
+    <select id="size" aria-label="Pildi suurus">
+      <option value="260px">väikesed pildid</option>
+      <option value="340px" selected>keskmised pildid</option>
+      <option value="520px">suured pildid</option>
+    </select>
+    <button id="tabLive" class="on">Live</button>
+    <button id="tabSus">Kahtlased</button>
+    <span id="status">Laen…</span>
+  </div>
+</header>
+<main>
+  <section id="live"><div class="grid" id="grid"></div></section>
+  <section id="sus" hidden>
+    <p class="hint">Siin on pildid, mis on märgitud kahtlaseks. Ava kaamera ja vajuta „Märgi kahtlaseks”, et lisada uus. Sinu märgitud pildid jäävad ainult selle seadme brauserisse.</p>
+    <div class="grid kgrid" id="kgrid"></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="view">
+    <div class="vtop">
+      <h2 id="vname"></h2>
+      <span class="vtime" id="vtime"></span>
+      <select id="vday" aria-label="Päev"></select>
+      <button id="vclose" aria-label="Sulge">Sulge ✕</button>
+    </div>
+    <div class="stage" id="stage"><img id="vimg" alt=""></div>
+    <div class="vbot">
+      <button id="prev" aria-label="Eelmine pilt">◀</button>
+      <button id="play">▶ Esita</button>
+      <button id="next" aria-label="Järgmine pilt">▶</button>
+      <input type="range" id="slider" min="0" max="0" value="0" aria-label="Aeg">
+      <button id="golive">Live</button>
+      <input id="note" placeholder="märkus (nt koer?)" aria-label="Märkus">
+      <button id="mark">Märgi kahtlaseks</button>
+    </div>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script src="cams.js"></script>
+<script>
+{
+const API = 'https://tarktee.transpordiamet.ee/tarktee/rest/services/tram/road_cameras/MapServer/0/query?f=json&returnGeometry=false&outFields=image_path&where=1=1';
+const IMG = (id, t) => `https://tarktee.transpordiamet.ee/images/${id}/${id}_${t}.jpg`;
+const START = '202612151000';
+const PRESET = [
+  {id:154, t:'202612180520', note:'LOOM (rebane?) – öine IR'},
+  {id:965, t:'202612160841', note:'jäljed lumes'},
+  {id:51,  t:'202612161436', note:'jalakäija vankriga'},
+  {id:815, t:'202612181525', note:'jalgrattur'},
+  {id:13,  t:'202612221350', note:'jalakäija'}
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const tDate = t => new Date(+t.slice(0,4), +t.slice(4,6)-1, +t.slice(6,8), +t.slice(8,10), +t.slice(10,12));
+const tStr = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
+const addMin = (t, m) => tStr(new Date(tDate(t).getTime() + m*60000));
+const fmt = t => `${t.slice(6,8)}.${t.slice(4,6)} ${t.slice(8,10)}:${t.slice(10,12)}`;
+const ago = t => { const m = Math.round((Date.now() - tDate(t)) / 60000); return m < 1 ? 'just nüüd' : m < 60 ? `${m} min tagasi` : `${Math.floor(m/60)} h ${m%60} min tagasi`; };
+const cams = CAMS.map(c => ({...c, latest:null}));
+const byId = id => cams.find(c => c.id === id);
+let view = null, timer = null, dir = 1;
+
+function save(){ try{ localStorage.setItem('ko', JSON.stringify({d:$('dist').value, s:$('size').value})); }catch(e){} }
+try{ const o = JSON.parse(localStorage.getItem('ko')||'{}'); if(o.d) $('dist').value=o.d; if(o.s) $('size').value=o.s; }catch(e){}
+function marks(){ try{ return JSON.parse(localStorage.getItem('ko_marks')||'[]'); }catch(e){ return []; } }
+
+async function load(){
+  try{
+    const j = await (await fetch(API, {cache:'no-store'})).json();
+    for(const f of j.features || []){
+      const m = /^(\d+)\/\d+_(\d{12})\.jpg$/.exec(f.attributes.image_path || '');
+      const c = m && byId(+m[1]); if(c) c.latest = m[2];
+    }
+    draw();
+    $('status').className = '';
+    $('status').textContent = `Viimati kontrollitud ${new Date().toLocaleTimeString('et-EE',{hour:'2-digit',minute:'2-digit'})}`;
+    if(view && view.follow) openCam(view.id, true);
+  }catch(e){ $('status').className='err'; $('status').textContent='Tark Tee ei vasta. Proovin minuti pärast uuesti.'; }
+}
+
+function draw(){
+  document.documentElement.style.setProperty('--w', $('size').value);
+  const max = +$('dist').value;
+  $('grid').innerHTML = cams.filter(c => c.km <= max).map(c => c.latest ? `
+    <button class="tile" data-cam="${c.id}">
+      <img loading="lazy" src="${IMG(c.id, c.latest)}" alt="${esc(c.name)}">
+      <div class="meta"><span><span class="nm">${esc(c.name)}</span> <span class="km">${c.km} km</span></span>
+      <span class="age ${Date.now()-tDate(c.latest) > 30*60000 ? 'old' : ''}">${fmt(c.latest).slice(6)} · ${ago(c.latest)}</span></div>
+    </button>` : `<div class="tile"><div class="meta"><span class="nm">${esc(c.name)}</span><span class="age">laen…</span></div></div>`).join('');
+}
+
+// Tark Tee does not list old frames: make a 5-minute grid in the camera's minute phase.
+function slots(latest){
+  const out = []; const ph = +latest.slice(10,12) % 5;
+  let d = tDate(START); d.setMinutes(d.getMinutes() + ((ph - d.getMinutes() % 5) + 5) % 5);
+  for(let t = tStr(d); t <= latest; t = addMin(t, 5)) out.push(t);
+  if(out[out.length-1] !== latest) out.push(latest);
+  return out;
+}
+
+function openCam(id, keep, at){
+  const c = byId(+id); if(!c || !c.latest) return;
+  const files = slots(c.latest);
+  const follow = at ? false : (!keep || (view && view.follow));
+  let idx = keep && view && !view.follow ? view.i : files.length - 1;
+  if(at){ idx = files.findIndex(t => t >= at); if(idx < 0) idx = files.length - 1; files[idx] = at; }
+  view = {id: c.id, name: c.name, files, i: idx, follow, skips: 0};
+  $('vname').textContent = `${c.name} · ${c.km} km Mõtskülast`;
+  const days = [...new Set(files.map(t => t.slice(0,8)))];
+  $('vday').innerHTML = days.map(d => `<option value="${d}">${d.slice(6,8)}.${d.slice(4,6)}</option>`).join('');
+  $('slider').max = files.length - 1;
+  show(view.i);
+  if(!$('dlg').open) $('dlg').showModal();
+}
+
+function show(i, alt){
+  if(!view) return;
+  i = Math.max(0, Math.min(view.files.length - 1, i));
+  view.i = i; view.follow = i === view.files.length - 1;
+  view.alt = alt || 0;
+  const t = alt ? addMin(view.files[i], alt) : view.files[i];
+  view.cur = t;
+  $('vimg').src = IMG(view.id, t);
+  $('vtime').textContent = fmt(t) + (view.follow ? ' · live' : '');
+  $('slider').value = i;
+  $('vday').value = t.slice(0,8);
+  $('golive').classList.toggle('on', view.follow);
+  const n = view.files[i+1]; if(n && !alt) new Image().src = IMG(view.id, n);
+}
+// Missing frame: try +1 and -1 minute, then step on in the same direction.
+$('vimg').addEventListener('error', () => {
+  if(!view) return;
+  if(view.alt === 0) return show(view.i, 1);
+  if(view.alt === 1) return show(view.i, -1);
+  const n = view.i + dir;
+  if(n < 0 || n >= view.files.length || ++view.skips > 40){ $('vtime').textContent = fmt(view.files[view.i]) + ' · pilt puudub'; return; }
+  show(n);
+});
+$('vimg').addEventListener('load', () => { if(view) view.skips = 0; });
+
+function stop(){ clearInterval(timer); timer = null; $('play').textContent = '▶ Esita'; }
+function toast(s){ const t=$('toast'); t.textContent=s; t.style.display='block'; setTimeout(()=>t.style.display='none', 2500); }
+function step(d){ stop(); dir = d; view.skips = 0; show(view.i + d); }
+
+function loadSus(){
+  const mine = marks();
+  const all = [...mine.map((m, k) => ({...m, k})), ...PRESET];
+  $('kgrid').innerHTML = all.map(m => { const c = byId(m.id); return c ? `
+    <div class="tile" data-cam="${m.id}" data-t="${m.t}">
+      <img loading="lazy" src="${IMG(m.id, m.t)}" alt="">
+      <div class="meta"><span><span class="nm">${esc(c.name)}</span> ${fmt(m.t)}</span><span>${esc(m.note||'')}</span></div>
+      ${m.k !== undefined ? `<button class="del" data-k="${m.k}">Eemalda</button>` : ''}
+    </div>` : ''; }).join('') || '<p class="empty">Kahtlasi pilte veel pole.</p>';
+}
+
+$('grid').addEventListener('click', e => { const b = e.target.closest('[data-cam]'); if(b) openCam(b.dataset.cam); });
+$('kgrid').addEventListener('click', e => {
+  const d = e.target.closest('.del');
+  if(d){ const m = marks(); m.splice(+d.dataset.k, 1); localStorage.setItem('ko_marks', JSON.stringify(m)); return loadSus(); }
+  const b = e.target.closest('[data-cam]'); if(b) openCam(b.dataset.cam, false, b.dataset.t);
+});
+$('dist').addEventListener('change', () => { save(); draw(); });
+$('size').addEventListener('change', () => { save(); draw(); });
+$('tabLive').addEventListener('click', () => { $('live').hidden=false; $('sus').hidden=true; $('tabLive').classList.add('on'); $('tabSus').classList.remove('on'); });
+$('tabSus').addEventListener('click', () => { $('live').hidden=true; $('sus').hidden=false; $('tabSus').classList.add('on'); $('tabLive').classList.remove('on'); loadSus(); });
+$('vclose').addEventListener('click', () => { stop(); $('dlg').close(); });
+$('dlg').addEventListener('close', () => { stop(); view = null; $('stage').classList.remove('zoom'); });
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('golive').addEventListener('click', () => { stop(); dir = -1; show(view.files.length - 1); });
+$('slider').addEventListener('input', e => { stop(); dir = 1; show(+e.target.value); });
+$('vday').addEventListener('change', e => { stop(); dir = 1; show(view.files.findIndex(t => t.startsWith(e.target.value))); });
+$('vimg').addEventListener('click', () => $('stage').classList.toggle('zoom'));
+$('play').addEventListener('click', () => {
+  if(timer) return stop();
+  dir = 1;
+  if(view.follow) show(Math.max(0, view.files.length - 49));
+  $('play').textContent = '❚❚ Paus';
+  timer = setInterval(() => { if(view.i >= view.files.length - 1) return stop(); show(view.i + 1); }, 500);
+});
+$('mark').addEventListener('click', () => {
+  const m = marks(); m.unshift({id: view.id, t: view.cur, note: $('note').value.trim()});
+  try{ localStorage.setItem('ko_marks', JSON.stringify(m)); toast(`Salvestatud: ${view.name} ${fmt(view.cur)}`); $('note').value=''; }
+  catch(e){ toast('Salvestamine ei õnnestunud'); }
+});
+addEventListener('keydown', e => {
+  if(!view || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if(e.key === 'ArrowLeft'){ e.preventDefault(); step(-1); }
+  if(e.key === 'ArrowRight'){ e.preventDefault(); step(1); }
+  if(e.key === ' '){ e.preventDefault(); $('play').click(); }
+});
+
+draw();
+load();
+setInterval(load, 60000);
+setInterval(() => { if(!view) draw(); }, 30000);
+}
+</script>
+</body>
+</html>
